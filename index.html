@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高新支行 KPI 精确测算 v5.1</title>
+    <style>
+        body { font-family: -apple-system, sans-serif; background: #fdfefe; padding: 10px; color: #333; }
+        .card { background: white; border-radius: 12px; padding: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 900px; margin: auto; border: 1px solid #eee; }
+        .header-box { text-align: center; margin-bottom: 15px; background: #c0392b; color: white; padding: 15px; border-radius: 8px; }
+        h2 { margin: 0; font-size: 1.3rem; }
+        .selector-group { background: #f9f9f9; padding: 15px; border-radius: 8px; margin-bottom: 15px; border: 1px dashed #ccc; }
+        select { width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #c0392b; font-size: 1.1rem; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+        th { background: #f2f2f2; padding: 10px 5px; text-align: left; border-bottom: 2px solid #ddd; position: sticky; top: 0; }
+        td { padding: 8px 5px; border-bottom: 1px solid #eee; }
+        input { width: 100%; padding: 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; }
+        .target-tag { font-size: 0.72rem; color: #7f8c8d; display: block; margin-top: 2px; }
+        .highlight { color: #c0392b; font-weight: bold; }
+        .warning { color: #e74c3c; font-size: 0.7rem; font-weight: bold; }
+        .result-panel { position: sticky; bottom: 0; background: #fff; border-top: 4px solid #c0392b; padding: 15px; text-align: center; box-shadow: 0 -5px 15px rgba(0,0,0,0.1); border-radius: 0 0 12px 12px; }
+        .score-big { font-size: 2.8rem; font-weight: bold; color: #c0392b; }
+        .category-title { background: #fdf2e9; font-weight: bold; color: #e67e22; padding: 5px 10px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="header-box">
+        <h2>高新支行 Q2 KPI 全指标测算系统</h2>
+        <div id="roleInfo" style="font-size: 0.8rem; margin-top: 5px; opacity: 0.9;">请选择人员</div>
+    </div>
+
+    <div class="selector-group">
+        <select id="staffSelect" onchange="initKPI()">
+            <option value="">-- 点击选择理财经理/团队长 --</option>
+            <option value="常静静">常静静 (RM)</option>
+            <option value="张玉洁">张玉洁 (RM)</option>
+            <option value="贾媛">贾媛 (RM)</option>
+            <option value="石凌">石凌 (RM)</option>
+            <option value="魏梦琪">魏梦琪 (私行团队长)</option>
+            <option value="郭嘉欣">郭嘉欣 (PB)</option>
+        </select>
+    </div>
+
+    <table id="kpiTable">
+        <thead>
+            <tr>
+                <th width="45%">指标名称 (目标/权重)</th>
+                <th width="25%">实际完成</th>
+                <th width="30%">得分/分析</th>
+            </tr>
+        </thead>
+        <tbody id="kpiBody"></tbody>
+    </table>
+
+    <div class="result-panel">
+        <div style="font-size: 0.9rem; color: #666;">预估总得分 (上限130分)</div>
+        <div class="score-big" id="totalScore">0.00</div>
+    </div>
+</div>
+
+<script>
+    // 目标数据 (单位统一为: 万/户/%)
+    const staffData = {
+        "常静静": { role: 'RM', targets: { yingguan: 32000, cunkuan: 18600, huoqi: 5000, licai: 16000, yinbao: 1, gongmu: 64, simu: 56, caifu_new: 1, sixing_new: 1, credit: 6, loan: 25 } },
+        "张玉洁": { role: 'RM', targets: { yingguan: 32000, cunkuan: 15100, huoqi: 4100, licai: 15000, yinbao: 1, gongmu: 65, simu: 57, caifu_new: 1, sixing_new: 1, credit: 6, loan: 25 } },
+        "贾媛":   { role: 'RM', targets: { yingguan: 16000, cunkuan: 17000, huoqi: 4600, licai: 10100, yinbao: 1, gongmu: 39, simu: 33, caifu_new: 1, sixing_new: 1, credit: 6, loan: 25 } },
+        "石凌":   { role: 'RM', targets: { yingguan: 24000, cunkuan: 10500, huoqi: 2900, licai: 12000, yinbao: 1, gongmu: 58, simu: 51, caifu_new: 1, sixing_new: 1, credit: 6, loan: 25 } },
+        "魏梦琪": { role: 'TL', targets: { yingguan: 341900, cunkuan: 326100, huoqi: 89000, licai: 461900, yinbao: 28, gongmu: 1946, simu: 1539, caifu_new: 0, sixing_new: 10, credit: 20, loan: 125 } },
+        "郭嘉欣": { role: 'PB', targets: { yingguan: 113800, cunkuan: 93800, huoqi: 25300, licai: 154000, yinbao: 9, gongmu: 616, simu: 513, caifu_new: 0, sixing_new: 2, dingsi_new: 2, credit: 4, loan: 25 } }
+    };
+
+    const config = {
+        'TL': [
+            { cat: '管理类', id: '人力', name: '合格人力占比', weight: 0.03, unit: '%' },
+            { cat: '管理类', id: 'renjun', name: '人均产能', weight: 0.03, unit: '万' },
+            { cat: '营收类', id: 'yinbao', name: '银保中收', weight: 0.07, unit: '万' },
+            { cat: '营收类', id: 'gongmu', name: '公募销量', weight: 0.05, unit: '万' },
+            { cat: '营收类', id: 'simu', name: '私募销量', weight: 0.05, unit: '万' },
+            { cat: '营收类', id: 'huoqi', name: '活期存款月日均净增', weight: 0.05, unit: '万' },
+            { cat: '规模类', id: 'cunkuan', name: '存款月日均净增', weight: 0.06, unit: '万' },
+            { cat: '规模类', id: 'yingguan', name: '银管规模净增', weight: 0.07, unit: '万' },
+            { cat: '规模类', id: 'licai', name: '理财规模净增', weight: 0.06, unit: '万' },
+            { cat: '客户类', id: 'sixing_new', name: '私行及以上客户净增', weight: 0.08, unit: '户' },
+            { cat: '过程类', id: 'aike', name: '爱客指数', weight: 0.02, unit: '%', type: 'manual' },
+            { cat: '过程类', id: 'liushi', name: '财富及以上流失率', weight: 0.03, unit: '%', type: 'manual' },
+            { cat: '分行指标', id: 'credit', name: '信用卡', weight: 0.05, unit: '户' },
+            { cat: '分行指标', id: 'ex_yingguan', name: '银管超额贡献', weight: 0.03, unit: '万', type: 'extra' },
+            { cat: '分行指标', id: 'ex_cunkuan', name: '存款超额贡献', weight: 0.02, unit: '万', type: 'extra' },
+            { cat: '合规/风险', id: 'compliance', name: '合规类', weight: 0.15, unit: '%', type: 'strict' },
+            { cat: '合规/风险', id: 'risk', name: '风险类', weight: 0.15, unit: '%', type: 'strict' },
+            { cat: '监控项', id: 'ex_yinbao', name: '银保中收超额', weight: 1, type: 'monitor', range:[0,3] },
+            { cat: '监控项', id: 'loan', name: '零售贷款', weight: 1, type: 'monitor', range:[0,2] },
+            { cat: '监控项', id: 'manager', name: '主管评分', weight: 1, type: 'monitor', range:[-5,0] }
+        ],
+        'PB': [
+            { cat: '营收类', id: 'yinbao', name: '银保中收', weight: 0.09, unit: '万' },
+            { cat: '营收类', id: 'gongmu', name: '公募销量', weight: 0.06, unit: '万' },
+            { cat: '营收类', id: 'simu', name: '私募销量', weight: 0.06, unit: '万' },
+            { cat: '营收类', id: 'huoqi', name: '活期存款日均净增', weight: 0.05, unit: '万' },
+            { cat: '规模类', id: 'cunkuan', name: '存款月日均净增', weight: 0.07, unit: '万' },
+            { cat: '规模类', id: 'yingguan', name: '银管规模净增', weight: 0.08, unit: '万' },
+            { cat: '规模类', id: 'licai', name: '理财规模净增', weight: 0.06, unit: '万' },
+            { cat: '客户类', id: 'sixing_new', name: '私行及以上客户净增', weight: 0.06, unit: '户' },
+            { cat: '客户类', id: 'dingsi_new', name: '顶私客户净增', weight: 0.02, unit: '户' },
+            { cat: '过程类', id: 'aike', name: '爱客指数', weight: 0.02, unit: '%', type: 'manual' },
+            { cat: '过程类', id: 'liushi', name: '财富及以上流失率', weight: 0.03, unit: '%', type: 'manual' },
+            { cat: '分行指标', id: 'credit', name: '信用卡', weight: 0.05, unit: '户' },
+            { cat: '分行指标', id: 'ex_yingguan', name: '银管超额贡献', weight: 0.03, unit: '万', type: 'extra' },
+            { cat: '分行指标', id: 'ex_cunkuan', name: '存款超额贡献', weight: 0.02, unit: '万', type: 'extra' },
+            { cat: '合规风险', id: 'compliance', name: '合规/风险(各15%)', weight: 0.30, unit: '%', type: 'strict' },
+            { cat: '监控项', id: 'ex_yinbao', name: '银保中收超额', weight: 1, type: 'monitor', range:[0,3] },
+            { cat: '监控项', id: 'loan', name: '零售贷款', weight: 1, type: 'monitor', range:[0,2] },
+            { cat: '监控项', id: 'manager', name: '主管评分', weight: 1, type: 'monitor', range:[-5,0] }
+        ],
+        'RM': [
+            { cat: '营收类', id: 'yinbao', name: '银保中收', weight: 0.09, unit: '万' },
+            { cat: '营收类', id: 'gongmu', name: '公募销量', weight: 0.06, unit: '万' },
+            { cat: '营收类', id: 'simu', name: '私募销量', weight: 0.03, unit: '万' },
+            { cat: '营收类', id: 'huoqi', name: '活期存款日均净增', weight: 0.05, unit: '万' },
+            { cat: '规模类', id: 'cunkuan', name: '存款月日均净增', weight: 0.08, unit: '万' },
+            { cat: '规模类', id: 'yingguan', name: '银管规模净增', weight: 0.10, unit: '万' },
+            { cat: '规模类', id: 'licai', name: '理财规模净增', weight: 0.06, unit: '万' },
+            { cat: '客户类', id: 'caifu_new', name: '财富及以上客户净增', weight: 0.06, unit: '户' },
+            { cat: '客户类', id: 'sixing_new', name: '私行及以上客户净增', weight: 0.02, unit: '户' },
+            { cat: '过程类', id: 'aike', name: '爱客指数', weight: 0.02, unit: '%', type: 'manual' },
+            { cat: '过程类', id: 'liushi', name: '财富及以上流失率', weight: 0.03, unit: '%', type: 'manual' },
+            { cat: '分行指标', id: 'credit', name: '信用卡', weight: 0.05, unit: '户' },
+            { cat: '分行指标', id: 'ex_yingguan', name: '银管超额贡献', weight: 0.03, unit: '万', type: 'extra' },
+            { cat: '分行指标', id: 'ex_cunkuan', name: '存款超额贡献', weight: 0.02, unit: '万', type: 'extra' },
+            { cat: '合规风险', id: 'compliance', name: '合规/风险(各15%)', weight: 0.30, unit: '%', type: 'strict' },
+            { cat: '监控项', id: 'ex_yinbao', name: '银保中收超额', weight: 1, type: 'monitor', range:[0,3] },
+            { cat: '监控项', id: 'loan', name: '零售贷款', weight: 1, type: 'monitor', range:[0,2] },
+            { cat: '监控项', id: 'manager', name: '主管评分', weight: 1, type: 'monitor', range:[-5,0] }
+        ]
+    };
+
+    function initKPI() {
+        const name = document.getElementById('staffSelect').value;
+        const tbody = document.getElementById('kpiBody');
+        tbody.innerHTML = '';
+        if (!name) return;
+
+        const data = staffData[name];
+        const items = config[data.role];
+        document.getElementById('roleInfo').innerText = `当前：${name} | 体系：${data.role === 'TL' ? '私行团队长' : data.role}`;
+
+        let currentCat = '';
+        items.forEach(item => {
+            if (item.cat !== currentCat) {
+                currentCat = item.cat;
+                const catTr = document.createElement('tr');
+                catTr.innerHTML = `<td colspan="3" class="category-title">${currentCat}</td>`;
+                tbody.appendChild(catTr);
+            }
+            const tr = document.createElement('tr');
+            let target = data.targets[item.id] || 0;
+            let targetStr = item.type === 'monitor' ? `区间: ${item.range[0]}~${item.range[1]}` : `${target}${item.unit}`;
+            if(item.id === 'aike') targetStr = "4月7.2 / 5月8.6 / 6月10.2";
+            if(item.type === 'extra') targetStr += " (150%起分)";
+
+            tr.innerHTML = `
+                <td>
+                    <strong>${item.name}</strong>
+                    <span class="target-tag">目标: ${targetStr} | 权重: ${item.type==='monitor'?'监控项':(item.weight*100).toFixed(0)+'%'}</span>
+                </td>
+                <td><input type="number" id="input_${item.id}" oninput="calculate()" placeholder="填数"></td>
+                <td id="res_${item.id}">-</td>
+            `;
+            tbody.appendChild(tr);
+        });
+        calculate();
+    }
+
+    function calculate() {
+        const name = document.getElementById('staffSelect').value;
+        if (!name) return;
+        const data = staffData[name];
+        const items = config[data.role];
+        let totalScore = 0;
+
+        items.forEach(item => {
+            const val = parseFloat(document.getElementById(`input_${item.id}`).value) || 0;
+            const resCell = document.getElementById(`res_${item.id}`);
+            let target = data.targets[item.id] || 0;
+            let itemScore = 0;
+            let status = '';
+
+            if (item.type === 'monitor') {
+                itemScore = Math.min(Math.max(val, item.range[0]), item.range[1]);
+                status = `得分: <span class="highlight">${itemScore.toFixed(1)}</span>`;
+            } else if (item.type === 'extra') {
+                let rate = val / target;
+                if (rate < 1.5) {
+                    itemScore = 0;
+                    status = `<span class="warning">未起分</span><br>起分点: ${(target*1.5).toFixed(0)}`;
+                } else {
+                    let factor = Math.min((rate - 1.5) / 1.5, 1.0);
+                    itemScore = item.weight * factor * 100;
+                    status = `达成: ${(rate*100).toFixed(1)}%<br>得分: <span class="highlight">${itemScore.toFixed(2)}</span>`;
+                }
+            } else if (item.type === 'strict') {
+                itemScore = item.weight * (val / 100) * 100;
+                status = `得分: <span class="highlight">${itemScore.toFixed(2)}</span>`;
+            } else if (item.id === 'aike') {
+                itemScore = item.weight * (val / 10) * 100; // 假设10分为满分逻辑
+                status = `得分: <span class="highlight">${itemScore.toFixed(2)}</span>`;
+            } else {
+                let rate = val / target;
+                let finalRate = Math.min(Math.max(rate, -0.5), 1.5);
+                itemScore = item.weight * finalRate * 100;
+                status = `达成: ${(rate*100).toFixed(1)}%<br>得分: <span class="highlight">${itemScore.toFixed(2)}</span>`;
+            }
+            totalScore += itemScore;
+            resCell.innerHTML = status;
+        });
+        let finalScore = Math.min(Math.max(totalScore, 70), 130);
+        document.getElementById('totalScore').innerText = finalScore.toFixed(2);
+    }
+</script>
+</body>
+</html>
